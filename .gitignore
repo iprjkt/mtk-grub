@@ -1,0 +1,9 @@
+*.o
+*.a
+*.img
+*.cpio
+*.cpio.xz
+*.lz4
+out/
+build/
+bootmenu_init
