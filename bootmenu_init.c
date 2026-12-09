@@ -649,6 +649,7 @@ typedef struct {
 static const MenuItem menu_items[] = {
     { "Ubuntu Touch 24.04 (Noble)", 10 },
     { "Android (HyperOS)",          11 },
+    { "iOS 16.5 (HakiOS / XNU)",    15 },
     { "OrangeFox Recovery",         12 },
     { "Reboot to Fastboot",         13 },
     { "System shutdown",            14 },
@@ -861,6 +862,34 @@ static int run_boot_menu(int default_sel, int timeout_sec) {
         sync();
         syscall(SYS_reboot, LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2,
                 LINUX_REBOOT_CMD_POWER_OFF, NULL);
+        for (;;) pause();
+    } else if (code == 15) {
+        /*
+         * Hand off to bare-metal mtkloader (which runs before Linux): write its
+         * one-shot trigger to /dev/pmsg0 (ramoops pmsg zone, preserved across
+         * warm reset) and reboot straight into Darwin/XNU (HakiOS / iOS 16.5).
+         */
+        int pfd = -1;
+        for (int tries = 0; tries < 20 && pfd < 0; tries++) {
+            pfd = open("/dev/pmsg0", O_WRONLY);
+            if (pfd < 0) usleep(25000);
+        }
+        if (pfd >= 0) {
+            static const char flag[] = "HAKIOS:BOOT-XNU\n";
+            (void)write_all(pfd, (const uint8_t *)flag, sizeof(flag) - 1);
+            fsync(pfd);
+            close(pfd);
+            sync();
+            usleep(50000);
+            syscall(SYS_reboot, LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2,
+                    LINUX_REBOOT_CMD_RESTART, NULL);
+            for (;;) pause();
+        }
+        render_menu(&fb, chosen, 0, 0, "ERROR: /dev/pmsg0 unavailable!");
+        usleep(2000000);
+        sync();
+        syscall(SYS_reboot, LINUX_REBOOT_MAGIC1, LINUX_REBOOT_MAGIC2,
+                LINUX_REBOOT_CMD_RESTART, NULL);
         for (;;) pause();
     }
 
